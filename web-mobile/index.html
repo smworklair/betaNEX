@@ -1,0 +1,452 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1220">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>NEX Mobile</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<style>
+:root{--bg:#0b1220;--card:#111a2e;--line:#1e2a44;--text:#e7edf7;--muted:#8ea0bf;--acc:#4f8cff;--ok:#2fbf71;--bad:#e5484d}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--text);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+#app{max-width:520px;margin:0 auto;min-height:100%;display:flex;flex-direction:column}
+header{position:sticky;top:0;background:rgba(11,18,32,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:14px 16px;z-index:10}
+h1{font-size:18px;font-weight:700}
+.sub{font-size:12px;color:var(--muted);margin-top:2px}
+main{flex:1;padding:16px 16px 96px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.row{display:flex;align-items:center;gap:10px}
+.grow{flex:1;min-width:0}
+.muted{color:var(--muted);font-size:13px}
+.kpi{display:flex;gap:12px;margin-bottom:12px}
+.kpi .card{flex:1;text-align:center;margin:0}
+.kpi b{font-size:26px;display:block}
+.btn{display:inline-block;border:0;border-radius:10px;padding:11px 14px;font:600 14px/1 system-ui;color:#fff;background:var(--acc);cursor:pointer}
+.btn.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
+.btn.ok{background:var(--ok)}
+.btn.small{padding:8px 10px;font-size:13px}
+.btn:disabled{opacity:.5}
+input{width:100%;background:#0d1628;border:1px solid var(--line);border-radius:10px;color:var(--text);padding:11px 12px;font:15px system-ui;margin-bottom:10px}
+label{display:block;font-size:12px;color:var(--muted);margin:8px 0 4px}
+.tabs{position:fixed;bottom:0;left:0;right:0;background:rgba(11,18,32,.96);border-top:1px solid var(--line);display:flex;z-index:10;backdrop-filter:blur(8px);padding-bottom:env(safe-area-inset-bottom)}
+.tabs-inner{max-width:520px;margin:0 auto;display:flex;flex:1}
+.tab{flex:1;text-align:center;padding:9px 0 10px;color:var(--muted);font-size:11px;cursor:pointer;position:relative;border:0;background:0;font-family:inherit}
+.tab .ico{font-size:19px;display:block;margin-bottom:2px}
+.tab.active{color:var(--acc)}
+.badge{position:absolute;top:3px;right:20%;background:var(--bad);color:#fff;font-size:10px;border-radius:8px;padding:1px 5px}
+.item{display:flex;gap:10px;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--line)}
+.item:last-child{border-bottom:0}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--acc);margin-top:7px;flex-shrink:0}
+.dot.off{background:transparent;border:1px solid var(--line)}
+.chip{font-size:12px;border:1px solid var(--line);border-radius:8px;padding:5px 10px;color:var(--muted);background:0;cursor:pointer;font-family:inherit}
+.chip.ok{color:var(--ok);border-color:var(--ok)}
+.err{background:#2a1215;border:1px solid var(--bad);color:#ffb4b6;border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:13px}
+.empty{text-align:center;color:var(--muted);padding:28px 10px;font-size:14px}
+.fab{position:fixed;right:18px;bottom:84px;width:52px;height:52px;border-radius:50%;background:var(--acc);color:#fff;font-size:28px;line-height:1;border:0;box-shadow:0 6px 18px rgba(0,0,0,.4);z-index:11}
+.banner{background:#14213a;border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:12px;color:var(--muted);margin-bottom:10px}
+.searchbox{display:flex;gap:8px;margin-bottom:12px}
+.searchbox input{margin:0}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+"use strict";
+
+/* ---------- конфигурация ---------- */
+var CFG_KEY = "nexm.cfg";
+var cfg = (function () {
+  try { return JSON.parse(localStorage.getItem(CFG_KEY) || "{}") || {}; }
+  catch (e) { return {}; }
+})();
+function saveCfg() { try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch (e) {} }
+function apiBase() { return (cfg.api || "").replace(/\/+$/, ""); }
+function isDemo() { return !apiBase(); }
+
+var state = {
+  user: null, tab: "home", error: "",
+  tasks: [], taskFilter: "open", form: false,
+  notifs: [], unread: 0,
+  query: "", hits: []
+};
+
+/* ---------- демо-режим (без бэкенда) ---------- */
+var demo = {
+  user: { id: "demo-1", email: "demo@nex.local", display_name: "Демо Пользователь", roles: ["admin"], tenant: "demo" },
+  tasks: [
+    { id: "t1", title: "Согласовать расписание на неделю", status: "open", due_on: "2026-12-07", assignee: "demo@nex.local" },
+    { id: "t2", title: "Проверить ведомость группы ИС-21", status: "open", due_on: "2026-12-09", assignee: "demo@nex.local" },
+    { id: "t3", title: "Обновить регламент доступа", status: "done", due_on: "2026-11-28", assignee: "demo@nex.local" }
+  ],
+  notifs: [
+    { id: "n1", kind: "task.assigned", title: "Новая задача", body: "Согласовать расписание на неделю", created_at: "2026-12-02T09:15:00Z", read_at: null },
+    { id: "n2", kind: "system", title: "Добро пожаловать в NEX Mobile", body: "Это демо-режим: данные локальные.", created_at: "2026-12-01T12:00:00Z", read_at: "2026-12-01T13:00:00Z" }
+  ]
+};
+
+function mock(path, opts) {
+  opts = opts || {};
+  return new Promise(function (resolve) {
+    setTimeout(function () {
+      var m = opts.method || "GET";
+      if (path === "/api/v1/auth/login" && m === "POST") { demo.user.email = opts.body.email || demo.user.email; return resolve(demo.user); }
+      if (path === "/api/v1/auth/me") return resolve(demo.user);
+      if (path === "/api/v1/auth/logout" && m === "POST") return resolve(null);
+      if (path === "/api/v1/tasks") {
+        if (m === "POST") {
+          var b = opts.body || {};
+          var t = { id: "t" + Math.floor(Math.random() * 1e6), title: b.title || "Задача", note: "", status: "open", due_on: b.due_on || "", assignee: demo.user.email };
+          demo.tasks.unshift(t);
+          demo.notifs.unshift({ id: "n" + Math.floor(Math.random() * 1e6), kind: "task.assigned", title: "Новая задача", body: t.title, created_at: new Date().toISOString(), read_at: null });
+          return resolve(t);
+        }
+        return resolve(demo.tasks.slice());
+      }
+      var cm = path.match(/^\/api\/v1\/tasks\/([^/]+)\/complete$/);
+      if (cm && m === "POST") {
+        demo.tasks.forEach(function (t) { if (t.id === cm[1]) t.status = "done"; });
+        return resolve({ ok: true });
+      }
+      if (path === "/api/v1/notifications" && m === "GET") return resolve(demo.notifs.slice());
+      if (path === "/api/v1/notifications/unread-count") {
+        var n = demo.notifs.filter(function (x) { return !x.read_at; }).length;
+        return resolve({ count: n });
+      }
+      var rn = path.match(/^\/api\/v1\/notifications\/([^/]+)\/read$/);
+      if (rn && m === "POST") {
+        demo.notifs.forEach(function (x) { if (x.id === rn[1] && !x.read_at) x.read_at = new Date().toISOString(); });
+        return resolve({ ok: true });
+      }
+      if (path === "/api/v1/notifications/read-all" && m === "POST") {
+        demo.notifs.forEach(function (x) { if (!x.read_at) x.read_at = new Date().toISOString(); });
+        return resolve({ ok: true });
+      }
+      if (path === "/api/v1/search") {
+        var q = String(opts.q || "").toLowerCase();
+        var hits = [];
+        demo.tasks.forEach(function (t) { if (t.title.toLowerCase().indexOf(q) >= 0) hits.push({ type: "task", title: t.title, id: t.id }); });
+        demo.notifs.forEach(function (x) { if ((x.title + " " + x.body).toLowerCase().indexOf(q) >= 0) hits.push({ type: "notification", title: x.title, id: x.id }); });
+        return resolve({ query: opts.q, hits: hits });
+      }
+      resolve(null);
+    }, 120);
+  });
+}
+
+/* ---------- API ---------- */
+function req(path, opts) {
+  opts = opts || {};
+  if (isDemo()) return mock(path, opts);
+  var init = { method: opts.method || "GET", credentials: "include", headers: { "Accept": "application/json" } };
+  if (opts.body !== undefined) { init.headers["Content-Type"] = "application/json"; init.body = JSON.stringify(opts.body); }
+  if (opts.method && opts.method !== "GET" && window.crypto && crypto.randomUUID) {
+    init.headers["Idempotency-Key"] = crypto.randomUUID();
+  }
+  return fetch(apiBase() + path, init).then(function (res) {
+    if (res.status === 204) return null;
+    return res.json().catch(function () { return null; }).then(function (data) {
+      if (!res.ok) {
+        var e = new Error((data && (data.detail || data.title)) || ("HTTP " + res.status));
+        e.status = res.status;
+        throw e;
+      }
+      return data;
+    });
+  });
+}
+
+/* ---------- утилиты ---------- */
+function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+function fmtDate(s) { if (!s) return ""; var d = new Date(s); return isNaN(d.getTime()) ? s : d.toLocaleDateString("ru-RU", { day: "numeric", month: "short" }); }
+function fmtTime(s) { if (!s) return ""; var d = new Date(s); return isNaN(d.getTime()) ? s : d.toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); }
+function unreadOf(x) {
+  if (x == null) return 0;
+  if (typeof x === "number") return x;
+  if (typeof x === "object" && typeof x.count === "number") return x.count;
+  return 0;
+}
+var app = document.getElementById("app");
+
+/* ---------- рендер ---------- */
+var TABS = [
+  ["home", "🏠", "Главная"],
+  ["tasks", "✅", "Задачи"],
+  ["notifs", "🔔", "События"],
+  ["search", "🔍", "Поиск"],
+  ["settings", "⚙️", "Ещё"]
+];
+
+function render() {
+  if (!state.user) { renderLogin(); return; }
+  app.innerHTML = headerHtml() + mainHtml() + tabsHtml();
+}
+
+function renderLogin() {
+  var banner = isDemo()
+    ? '<div class="banner">Демо-режим: адрес бэкенда не задан, данные локальные. Укажите адрес nexd ниже или войдите с любыми данными.</div>'
+    : "";
+  app.innerHTML =
+    '<main style="padding-top:36px"><div class="card">' +
+    '<h1>NEX Mobile</h1><div class="muted" style="margin:4px 0 12px">Мобильный клиент к ядру nexd</div>' +
+    banner +
+    '<form data-form="login">' +
+    '<label for="f-tenant">Организация (tenant slug)</label><input id="f-tenant" name="tenant" autocomplete="organization" placeholder="demo" value="' + esc(cfg.tenant || "") + '">' +
+    '<label for="f-email">Email</label><input id="f-email" name="email" type="email" autocomplete="username" value="' + esc(cfg.email || "") + '">' +
+    '<label for="f-pass">Пароль</label><input id="f-pass" name="password" type="password" autocomplete="current-password">' +
+    '<label for="f-api">Адрес API (nexd)</label><input id="f-api" name="api" placeholder="пусто = демо-режим, например https://api.example.com" value="' + esc(cfg.api || "") + '">' +
+    '<button class="btn" style="width:100%;margin-top:6px" type="submit">Войти</button>' +
+    '</form>' +
+    (state.error ? '<div class="err" style="margin-top:12px">' + esc(state.error) + '</div>' : "") +
+    '</div></main>';
+}
+
+function headerHtml() {
+  var u = state.user;
+  var roles = (u.roles || []).join(", ");
+  return '<header><div class="row"><div class="grow"><h1>NEX</h1>' +
+    '<div class="sub">' + esc(u.display_name || u.email) + (roles ? " · " + esc(roles) : "") + '</div></div>' +
+    '<button class="btn ghost small" data-act="logout">Выйти</button></div></header>';
+}
+
+function tabsHtml() {
+  var out = '<nav class="tabs"><div class="tabs-inner">';
+  TABS.forEach(function (t) {
+    var badge = (t[0] === "notifs" && state.unread > 0) ? '<span class="badge">' + state.unread + '</span>' : "";
+    out += '<button class="tab' + (state.tab === t[0] ? " active" : "") + '" data-act="tab" data-tab="' + t[0] + '">' +
+      '<span class="ico">' + t[1] + '</span>' + t[2] + badge + '</button>';
+  });
+  return out + '</div></nav>';
+}
+
+function mainHtml() {
+  var err = state.error ? '<div class="err">' + esc(state.error) + '</div>' : "";
+  if (state.tab === "tasks") return '<main>' + err + tasksHtml() + '</main>';
+  if (state.tab === "notifs") return '<main>' + err + notifsHtml() + '</main>';
+  if (state.tab === "search") return '<main>' + err + searchHtml() + '</main>';
+  if (state.tab === "settings") return '<main>' + err + settingsHtml() + '</main>';
+  return '<main>' + err + homeHtml() + '</main>';
+}
+
+function homeHtml() {
+  var open = state.tasks.filter(function (t) { return t.status === "open"; });
+  var next = open.slice(0, 3);
+  return '<div class="kpi">' +
+    '<div class="card"><b>' + open.length + '</b><span class="muted">открытых задач</span></div>' +
+    '<div class="card"><b>' + state.unread + '</b><span class="muted">уведомлений</span></div>' +
+    '</div>' +
+    '<div class="card"><div class="row" style="margin-bottom:6px"><b class="grow">Ближайшие задачи</b>' +
+    '<button class="btn ghost small" data-act="tab" data-tab="tasks">Все</button></div>' +
+    (next.length ? next.map(taskItem).join("") : '<div class="empty">Открытых задач нет</div>') + '</div>' +
+    '<div class="card"><b>Ядро NEX</b><div class="muted" style="margin-top:6px">Сессии, RBAC, тенанты и командная шина работают через обычный HTTP и cookie: этому сайту не потребовалось ни одного изменения бэкенда.</div></div>';
+}
+
+function tasksHtml() {
+  var f = state.taskFilter;
+  var items = state.tasks.filter(function (t) { return t.status === f; }).map(taskItem).join("");
+  var form = state.form
+    ? '<form data-form="task" style="margin-top:10px">' +
+      '<input name="title" placeholder="Что нужно сделать" maxlength="500" required>' +
+      '<input name="due_on" type="date">' +
+      '<div class="row"><button class="btn grow" type="submit">Создать</button>' +
+      '<button class="btn ghost" type="button" data-act="form-off">Отмена</button></div></form>'
+    : "";
+  return '<div class="row" style="margin-bottom:12px">' +
+    '<button class="chip' + (f === "open" ? " ok" : "") + '" data-act="filter" data-f="open">Открытые</button>' +
+    '<button class="chip' + (f === "done" ? " ok" : "") + '" data-act="filter" data-f="done">Выполненные</button>' +
+    '</div><div class="card">' + (items || '<div class="empty">Пусто</div>') + form + '</div>' +
+    '<button class="fab" data-act="form-on" aria-label="Новая задача">+</button>';
+}
+
+function taskItem(t) {
+  return '<div class="item"><div class="dot' + (t.status === "open" ? "" : " off") + '"></div>' +
+    '<div class="grow"><div>' + esc(t.title) + '</div><div class="muted">' +
+    (t.due_on ? "до " + fmtDate(t.due_on) : "") +
+    (t.assignee ? (t.due_on ? " · " : "") + esc(t.assignee) : "") +
+    '</div></div>' +
+    (t.status === "open"
+      ? '<button class="btn ok small" data-act="complete" data-id="' + esc(t.id) + '">✓</button>'
+      : '<span class="chip ok">готово</span>') +
+    '</div>';
+}
+
+function notifsHtml() {
+  var items = state.notifs.map(function (n) {
+    var unread = !n.read_at;
+    return '<div class="item"' + (unread ? ' data-act="read" data-id="' + esc(n.id) + '"' : "") + '>' +
+      '<div class="dot' + (unread ? "" : " off") + '"></div>' +
+      '<div class="grow"><div>' + esc(n.title || n.kind) + '</div>' +
+      (n.body ? '<div class="muted">' + esc(n.body) + '</div>' : "") +
+      '<div class="muted">' + fmtTime(n.created_at) + '</div></div></div>';
+  }).join("");
+  return '<div class="row" style="margin-bottom:12px"><b class="grow">Уведомления</b>' +
+    '<button class="btn ghost small" data-act="readall">Прочитать все</button></div>' +
+    '<div class="card">' + (items || '<div class="empty">Пока пусто</div>') + '</div>';
+}
+
+function searchHtml() {
+  var hits = state.hits.map(function (h) {
+    var title = h.title || h.name || h.text || h.body || JSON.stringify(h);
+    return '<div class="item"><span class="chip">' + esc(h.type || h.kind || "?") + '</span><div class="grow">' + esc(title) + '</div></div>';
+  }).join("");
+  return '<form class="searchbox" data-form="search">' +
+    '<input name="q" placeholder="Поиск по системе" value="' + esc(state.query) + '">' +
+    '<button class="btn" type="submit">Найти</button></form>' +
+    '<div class="card">' + (state.query
+      ? (hits || '<div class="empty">Ничего не найдено</div>')
+      : '<div class="empty">Введите запрос: задачи, события, файлы</div>') + '</div>';
+}
+
+function settingsHtml() {
+  var u = state.user;
+  return '<div class="card"><b>Подключение</b>' +
+    '<form data-form="settings" style="margin-top:8px">' +
+    '<label for="s-api">Адрес API (nexd). Пусто = демо-режим</label>' +
+    '<input id="s-api" name="api" placeholder="https://api.example.com" value="' + esc(cfg.api || "") + '">' +
+    '<button class="btn" type="submit">Сохранить и перезагрузить</button>' +
+    '</form></div>' +
+    '<div class="card"><b>Сессия</b><div class="muted" style="margin-top:6px">' +
+    esc(u.display_name || "") + '<br>' + esc(u.email || "") +
+    '<br>tenant: ' + esc(String(u.tenant || "")) +
+    '<br>роли: ' + esc((u.roles || []).join(", ")) + '</div></div>' +
+    '<div class="card"><b>Оценка ядра</b><div class="muted" style="margin-top:6px">Проверенные возможности ядра и ограничения перечислены в web-mobile/README.md репозитория betaNEX.</div></div>';
+}
+
+/* ---------- данные ---------- */
+function refresh() {
+  state.error = "";
+  return Promise.all([
+    req("/api/v1/tasks?limit=100&sort=due"),
+    req("/api/v1/notifications?limit=50"),
+    req("/api/v1/notifications/unread-count")
+  ]).then(function (r) {
+    state.tasks = r[0] || [];
+    state.notifs = r[1] || [];
+    state.unread = unreadOf(r[2]);
+    render();
+  }).catch(function (e) {
+    if (e.status === 401) { state.user = null; renderLogin(); return; }
+    state.error = e.message;
+    render();
+  });
+}
+
+/* ---------- действия ---------- */
+function onClick(ev) {
+  var el = ev.target.closest("[data-act]");
+  if (!el) return;
+  var act = el.getAttribute("data-act");
+  if (act === "tab") { state.tab = el.getAttribute("data-tab"); state.error = ""; render(); }
+  else if (act === "filter") { state.taskFilter = el.getAttribute("data-f"); render(); }
+  else if (act === "form-on") { state.form = true; render(); }
+  else if (act === "form-off") { state.form = false; render(); }
+  else if (act === "complete") { completeTask(el.getAttribute("data-id")); }
+  else if (act === "read") { markRead(el.getAttribute("data-id")); }
+  else if (act === "readall") { readAll(); }
+  else if (act === "logout") { logout(); }
+}
+
+function onSubmit(ev) {
+  var form = ev.target.closest("form[data-form]");
+  if (!form) return;
+  ev.preventDefault();
+  var kind = form.getAttribute("data-form");
+  var fd = new FormData(form);
+  if (kind === "login") doLogin(fd);
+  else if (kind === "task") createTask(fd);
+  else if (kind === "search") doSearch(fd);
+  else if (kind === "settings") saveSettings(fd);
+}
+
+function doLogin(fd) {
+  state.error = "";
+  cfg.api = String(fd.get("api") || "").trim();
+  cfg.tenant = String(fd.get("tenant") || "").trim();
+  cfg.email = String(fd.get("email") || "").trim();
+  saveCfg();
+  req("/api/v1/auth/login", {
+    method: "POST",
+    body: { tenant: cfg.tenant, email: cfg.email, password: String(fd.get("password") || "") }
+  }).then(function (u) {
+    state.user = u;
+    state.tab = "home";
+    render();
+    refresh();
+  }).catch(function (e) {
+    if (e.status === 401) state.error = "Неверная организация, email или пароль";
+    else if (e.status === 429) state.error = "Слишком много попыток входа, попробуйте позже";
+    else state.error = e.message;
+    renderLogin();
+  });
+}
+
+function createTask(fd) {
+  req("/api/v1/tasks", {
+    method: "POST",
+    body: { title: String(fd.get("title") || ""), due_on: String(fd.get("due_on") || ""), note: "" }
+  }).then(function () { state.form = false; return refresh(); })
+    .catch(function (e) { state.error = e.message; render(); });
+}
+
+function completeTask(id) {
+  req("/api/v1/tasks/" + id + "/complete", { method: "POST" })
+    .then(refresh)
+    .catch(function (e) { state.error = e.message; render(); });
+}
+
+function markRead(id) {
+  req("/api/v1/notifications/" + id + "/read", { method: "POST" })
+    .then(refresh)
+    .catch(function (e) { state.error = e.message; render(); });
+}
+
+function readAll() {
+  req("/api/v1/notifications/read-all", { method: "POST" })
+    .then(refresh)
+    .catch(function (e) { state.error = e.message; render(); });
+}
+
+function doSearch(fd) {
+  var q = String(fd.get("q") || "").trim();
+  state.query = q;
+  if (!q) { state.hits = []; render(); return; }
+  req("/api/v1/search?q=" + encodeURIComponent(q) + "&limit=20", { q: q })
+    .then(function (r) { state.hits = (r && r.hits) || []; render(); })
+    .catch(function (e) { state.error = e.message; state.hits = []; render(); });
+}
+
+function saveSettings(fd) {
+  cfg.api = String(fd.get("api") || "").trim();
+  saveCfg();
+  location.reload();
+}
+
+function logout() {
+  req("/api/v1/auth/logout", { method: "POST" }).catch(function () {}).then(function () {
+    state.user = null;
+    state.tasks = [];
+    state.notifs = [];
+    state.unread = 0;
+    state.error = "";
+    renderLogin();
+  });
+}
+
+/* ---------- запуск ---------- */
+document.addEventListener("click", onClick);
+document.addEventListener("submit", onSubmit);
+
+function boot() {
+  if (isDemo()) { renderLogin(); return; }
+  req("/api/v1/auth/me")
+    .then(function (u) { state.user = u; render(); refresh(); })
+    .catch(function (e) { state.error = e.status === 401 ? "" : e.message; renderLogin(); });
+}
+boot();
+</script>
+</body>
+</html>
