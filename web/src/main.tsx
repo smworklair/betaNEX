@@ -14,3 +14,13 @@ createRoot(el).render(
     </AppProvider>
   </StrictMode>,
 );
+
+// Register the PWA shell only in production. API/auth responses are
+// explicitly excluded by the service worker and remain network-only.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch((error: unknown) => {
+      console.warn('[pwa] service worker registration failed:', error);
+    });
+  });
+}
