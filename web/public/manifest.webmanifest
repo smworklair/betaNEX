@@ -1,0 +1,29 @@
+{
+  "id": "/",
+  "name": "betaNEX — Корпоративная платформа",
+  "short_name": "betaNEX",
+  "description": "Мобильный доступ к корпоративной информационной системе betaNEX.",
+  "lang": "ru",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "orientation": "portrait-primary",
+  "background_color": "#eef1f7",
+  "theme_color": "#eef1f7",
+  "categories": [
+    "business",
+    "productivity"
+  ],
+  "icons": [
+    {
+      "src": "/nex-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
